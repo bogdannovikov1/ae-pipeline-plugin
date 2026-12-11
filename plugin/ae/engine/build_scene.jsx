@@ -32,7 +32,7 @@
     // Absolute: "/...", "~...", a UNC path and Windows "C:\..." or "C:/...".
     function resolvePath(value, folder) {
         var first = value.charAt(0);
-        var absolute = first === "/" || first === "~" || first === "\\" || /^[A-Za-z]:[\\/]/.test(value);
+        var absolute = first === "/" || first === "~" || first === "\\" || /^[A-Za-z]:[\\\/]/.test(value);
         return absolute ? value : folder + "/" + value;
     }
 

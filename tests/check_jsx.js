@@ -14,6 +14,18 @@ function files(folder) {
 let failed = 0;
 for (const file of [...files(path.join(root, "ae")), ...files(path.join(root, "starter_base"))]) {
     const source = fs.readFileSync(file, "utf8").replace(/^#include.*$/gm, "");
+    // ExtendScript, unlike Node, ends a regex at an unescaped slash inside a character class.
+    const slash = source.split("\n").findIndex((line) => {
+        const code = line.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""').replace(/\s\/\/.*$/, "");
+        const literals = code.match(/(?:^|[=(:,!&|?{};]|return)\s*\/(?:\\.|\[(?:\\.|[^\]\\])*\]|[^\/\\\n])+\/[gimy]*/g) || [];
+        return literals.some((literal) => (literal.match(/\[(?:\\.|[^\]\\])*\]/g) || [])
+            .some((group) => group.replace(/\\./g, "").includes("/")));
+    });
+    if (slash >= 0) {
+        failed += 1;
+        console.log(`${file}:${slash + 1}: неэкранированный / в классе символов регулярного выражения`);
+        continue;
+    }
     try {
         new Function(source);
     } catch (error) {
