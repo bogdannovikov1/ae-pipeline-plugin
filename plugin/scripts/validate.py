@@ -34,6 +34,28 @@ def build_stamp_path(scene):
     return scene.with_name(re.sub(r"(\.scene)?\.json$", ".build.json", scene.name))
 
 
+def voice_hashes(scene):
+    """Хэши всех частей записи сцены: замена дубля после сборки оставляет в AE слой старой длины."""
+    scene = Path(scene)
+    data = read_json(scene)
+    timeline = resolve_path(data["timeline"], scene.parent)
+    parts = read_json(timeline).get("parts") or [{"audio": Path(data["audio"]).name}]
+    result = {}
+    for part in parts:
+        path = timeline.parent / part["audio"]
+        result[part["audio"]] = file_hash(path) if path.is_file() else None
+    return result
+
+
+def voices_changed(scene):
+    """Части записи, заменённые после сборки. Пустой список, если отметки нет или всё совпадает."""
+    stamp = build_stamp_path(scene)
+    if not stamp.is_file() or "voices" not in read_json(stamp):
+        return []
+    saved = read_json(stamp)["voices"]
+    return [name for name, value in voice_hashes(scene).items() if saved.get(name) != value]
+
+
 def check_built(scene):
     """Сборка считается состоявшейся, если AE собрал именно эту версию сцены."""
     stamp = build_stamp_path(scene)

@@ -22,7 +22,7 @@ from pathlib import Path
 
 from plan_check import approved_blocks, beat_id, check as plan_check, plan_path
 from settings import load_settings, settings_for
-from validate import read_json, resolve_base, resolve_path
+from validate import read_json, resolve_base, resolve_path, voices_changed
 
 
 def is_long(phrase, words, timing):
@@ -307,6 +307,9 @@ def scene_warnings(scene_path, settings):
     errors, plan_warnings = plan_check(scene_path, base, settings.get("plan_check", {}).get("helper_blocks", []))
     warnings = [f"ошибка: {error}" for error in errors] + plan_warnings
     warnings += timing_warnings(scene, data, tokens, settings["timing"])
+    changed = voices_changed(scene_path)
+    if changed:
+        warnings.append(f"запись заменена после сборки: {', '.join(changed)}; подгоните слои голоса: ae_run.py fit-voices <сцена>")
     log = sound_log_path(scene_path)
     if log.is_file():
         warnings += sound_warnings(read_json(log)["sounds"], settings["timing"])

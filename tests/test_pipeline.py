@@ -21,7 +21,7 @@ from sound_library import classify, hit_and_loudness, init as init_library, load
 from view import beat_lines, layout_warnings, motion_warnings, state_lines, weight_warnings, scene_warnings, sound_log_path, sound_warnings, review_lines, scene_lines, text_lines, timing_warnings
 from setup_base import STARTER, create_base
 from voice import chunks, direction_words, eq_filter, keep_take, plain_text, split_directions, tag_errors, text_errors
-from validate import ENGINE_VERSION, check_built, file_hash
+from validate import ENGINE_VERSION, check_built, file_hash, voice_hashes, voices_changed
 from scene_diff import run as run_diff, snapshot_path
 from ae_run import wrapper as jsx_wrapper
 from validate import check_animation, check_scene, check_timeline
@@ -250,6 +250,22 @@ class SceneViews(Case):
         data = {"words": [{"end": 60}]}
         self.assertEqual(weight_warnings({"boxes": boxes[:50]}, data, {"max_layers_per_minute": 80}), [])
         self.assertTrue(weight_warnings({"boxes": boxes}, data, {"max_layers_per_minute": 80}))
+
+
+class Voices(Case):
+    def test_replaced_recording_is_reported(self):
+        self.write("F1.timeline.json", timeline())
+        path = self.write_scene(self.scene())
+        stamp = json.loads((self.dir / "F1.build.json").read_text())
+        stamp["voices"] = voice_hashes(path)
+        self.write("F1.build.json", stamp)
+        self.assertEqual(voices_changed(path), [])
+        self.write("F1.wav", "дубль подлиннее")
+        self.assertEqual(voices_changed(path), ["F1.wav"])
+
+    def test_old_stamp_without_voices_is_quiet(self):
+        self.write("F1.timeline.json", timeline())
+        self.assertEqual(voices_changed(self.write_scene(self.scene())), [])
 
 
 class Settings(Case):

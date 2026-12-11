@@ -21,12 +21,13 @@ from pathlib import Path
 
 from settings import PLUGIN_ROOT, bases_dir, load_settings, settings_for
 from scene_diff import item_id, run as diff_scene, snapshot_path
-from validate import build_stamp_path, file_hash, read_json
+from validate import build_stamp_path, file_hash, read_json, voice_hashes
 from view import layout_path, sound_log_path
 
 BUILD_SCRIPT = PLUGIN_ROOT / "ae" / "engine" / "build_scene.jsx"
 REVIEW_SCRIPT = PLUGIN_ROOT / "ae" / "open_review.jsx"
 APPLY_SCRIPT = PLUGIN_ROOT / "ae" / "update_transcript_from_markers.jsx"
+FIT_SCRIPT = PLUGIN_ROOT / "ae" / "fit_voices.jsx"
 LAYOUT_SCRIPT = PLUGIN_ROOT / "ae" / "export_layout.jsx"
 OPEN_SCRIPT = PLUGIN_ROOT / "ae" / "open_project.jsx"
 TRANSFORMS_SCRIPT = PLUGIN_ROOT / "ae" / "export_transforms.jsx"
@@ -62,7 +63,12 @@ if ({guard}) {{
         throw new Error("The open project has unsaved changes");
     }}
 }}
-{assigns}$.evalFile(new File({js_string(script)}));
+{assigns}$.global.AE_RESULT = undefined;
+$.evalFile(new File({js_string(script)}));
+if ($.global.AE_RESULT) {{
+    outcome = String($.global.AE_RESULT);
+    $.global.AE_RESULT = undefined;
+}}
 }} catch (e) {{
     outcome = {js_string(ERROR_PREFIX)} + e.toString() + " (line " + e.line + ")";
 }}
@@ -203,6 +209,18 @@ def build_values(scene_path, settings, append_from=None):
     return values
 
 
+def fit_voices(scene_path, settings):
+    """Подгоняет слои голоса под файлы после замены записи и обновляет отметку сборки."""
+    scene = read_json(scene_path)
+    outcome = run_jsx(FIT_SCRIPT, {"FIT_COMP": scene["comp"]["name"]}, settings)
+    stamp_path = build_stamp_path(scene_path)
+    if stamp_path.is_file():
+        stamp = read_json(stamp_path)
+        stamp["voices"] = voice_hashes(scene_path)
+        stamp_path.write_text(json.dumps(stamp, indent=2), encoding="utf-8")
+    return outcome
+
+
 def export_layout(scene_path, settings):
     """Выгружает положение слоёв из AE. Результат читает view.py layout."""
     scene = read_json(scene_path)
@@ -259,7 +277,7 @@ def diff(scene_path, settings, comp, write, show_all):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=["build", "script", "review", "apply-review", "open", "layout", "diff"])
+    parser.add_argument("command", choices=["build", "script", "review", "apply-review", "open", "layout", "diff", "fit-voices"])
     parser.add_argument("path", type=Path, help="сцена, JSX, запись или проект, по команде")
     parser.add_argument("--launch", action="store_true", help="автор разрешил запустить After Effects")
     parser.add_argument("--append-from", type=int, help="для build: дополнить композицию элементами с этого номера")
@@ -273,7 +291,11 @@ def main():
     try:
         if args.command == "build":
             run_jsx(BUILD_SCRIPT, build_values(args.path, settings, args.append_from), settings)
-            stamp = {"scene_hash": file_hash(args.path), "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+            stamp = {
+                "scene_hash": file_hash(args.path),
+                "voices": voice_hashes(args.path),
+                "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            }
             build_stamp_path(args.path).write_text(json.dumps(stamp, indent=2), encoding="utf-8")
             write_snapshot(args.path.resolve(), settings)
             export_layout(args.path.resolve(), settings)
@@ -282,6 +304,9 @@ def main():
                 print(f"Правка автора без слоя (блок изменился), не применена: {lost}")
         elif args.command == "diff":
             diff(args.path.resolve(), settings, args.comp, args.apply, args.all)
+            return
+        elif args.command == "fit-voices":
+            print(fit_voices(args.path.resolve(), settings))
             return
         elif args.command == "layout":
             export_layout(args.path.resolve(), settings)
